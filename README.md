@@ -1,29 +1,53 @@
 # Classroom: Backend
 
-> 🚧 Work in progress
+The API of a classroom management system: departments, subjects, classes and enrollments, with role-based access. The frontend is [classroom-frontend](https://github.com/Jhazeel-mmh/classroom-frontend).
 
-The API for a classroom management system: departments, subjects and, later, classes and enrollments. The frontend is [classroom-frontend](https://github.com/Jhazeel-mmh/classroom-frontend).
+It started as a follow-along of a [JavaScript Mastery](https://jsmastery.com) tutorial.
 
 ## Stack
 
 - **Node.js + Express 5**, written in TypeScript and run with `tsx`
-- **PostgreSQL on [Neon](https://neon.tech)** (serverless driver)
-- **Drizzle ORM** for the schema, typed queries and migrations
+- **PostgreSQL on [Neon](https://neon.tech)** with **Drizzle ORM** (schema, typed queries, migrations)
+- **[Better Auth](https://better-auth.com)**: email and password, cookie sessions
+- **[Arcjet](https://arcjet.com)**: shield, bot detection and rate limiting per role
+- **Zod** for request validation
+
+## Roles
+
+| Role | Can do |
+| --- | --- |
+| Student | Browse departments, subjects and classes; join a class with its invite code |
+| Teacher | The above (except joining), create classes, see their students and the people list |
+| Admin | Everything: also create departments and subjects, and create classes for any teacher |
+
+People sign up as student or teacher. Admin cannot be chosen: run `pnpm make-admin you@example.com` on an existing account.
+
+> Anyone can sign up as a teacher. For a real school, accounts should be approved first.
+
+## API
+
+All routes except `/api/auth/*` need a session. Lists accept `page`, `limit` (max 100) and `search`, and answer `{ data, pagination }`.
+
+| Method and path | Who | Notes |
+| --- | --- | --- |
+| `/api/auth/*` | anyone | Better Auth (sign up, sign in, sign out, session) |
+| `GET /api/stats` | signed in | Totals and your classes |
+| `GET /api/departments` · `POST` | signed in · admin | |
+| `GET /api/subjects` · `POST` | signed in · admin | `department` filters by name |
+| `GET /api/classes` · `POST` | signed in · teacher, admin | `status`, `mine=true` |
+| `GET /api/classes/:id` | signed in | Invite code and teacher email only for the class; student list only for its teacher and admins |
+| `POST /api/enrollments` | student | `{ inviteCode }`; respects the class capacity |
+| `GET /api/users` | teacher, admin | `role` |
 
 ## Data model
 
 ```
-departments                     subjects
-───────────                     ────────
-id          (identity, PK)  ◄── department_id (FK, on delete restrict)
-code        (unique)            id            (identity, PK)
-name                            code          (unique)
-description                     name
-created_at / updated_at         description
-                                created_at / updated_at
+departments ──< subjects ──< classes >── user (teacher)
+                                │
+                                └──< enrollments >── user (student)
 ```
 
-`updated_at` is refreshed automatically on every update. The inferred types (`Department`, `NewDepartment`, `Subject`, `NewSubject`) are exported from the schema, so the queries are fully typed.
+Plus Better Auth's `session`, `account` and `verification` tables.
 
 ## Getting started
 
@@ -31,22 +55,26 @@ created_at / updated_at         description
 git clone https://github.com/Jhazeel-mmh/classroom-backend.git
 cd classroom-backend
 pnpm install
-cp .env.example .env          # paste your Neon connection string into DATABASE_URL
+cp .env.example .env          # fill in the values, see below
 pnpm db:migrate               # create the tables
 pnpm dev                      # http://localhost:8000
 ```
+
+| Variable | What it is |
+| --- | --- |
+| `DATABASE_URL` | Neon connection string |
+| `FRONTEND_URL` | Where the frontend runs, for CORS and cookies |
+| `BETTER_AUTH_SECRET` | `openssl rand -base64 32` |
+| `BETTER_AUTH_URL` | Where this API runs |
+| `ARCJET_KEY` | Optional. Without it the protection is off |
+| `ARCJET_MODE` | `DRY_RUN` only logs, handy with Bruno or curl. Remove it in production |
 
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Start the server in watch mode |
 | `pnpm build` / `pnpm start` | Compile to `dist/` and run it |
-| `pnpm db:generate` | Generate a migration from schema changes |
-| `pnpm db:migrate` | Apply the migrations |
-| `pnpm db:demo` | Run a create / read / update / delete round trip against the database |
+| `pnpm typecheck` | Type-check without building |
+| `pnpm db:generate` / `pnpm db:migrate` | Create and apply migrations |
+| `pnpm make-admin <email>` | Give an account the admin role |
 
-## Roadmap
-
-- [x] Database schema and migrations for departments and subjects
-- [ ] REST endpoints for departments and subjects
-- [ ] Classes, teachers and student enrollments
-- [ ] Authentication
+The cookie settings assume the frontend and the API share a site (as with two `localhost` ports). Hosting them on unrelated domains needs extra Better Auth cookie configuration.
