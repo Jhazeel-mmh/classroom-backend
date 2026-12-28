@@ -1,7 +1,10 @@
 import { and, eq, getTableColumns, ilike, or, sql, desc } from "drizzle-orm";
 import express from "express";
+import { z } from "zod";
 import { departments, subjects } from "../schema/app.js";
 import { db } from "../index.js";
+import { requireAuth } from "../../middleware/auth.js";
+import { badRequest, isUniqueViolation } from "../../lib/http.js";
 
 const router = express.Router();
 
@@ -20,7 +23,7 @@ const parsePositiveInteger = (
 };
 
 // get all subjects with optional research, filtering and pagination
-router.get("/", async (req, resp) => {
+router.get("/", requireAuth(), async (req, resp) => {
     try {
         const { search, department, page, limit } = req.query;
 
@@ -89,6 +92,32 @@ router.get("/", async (req, resp) => {
     } catch (error) {
         console.error(`GET /subjects error ${error}`);
         resp.status(500).json({ error: 'Failed to get subjects'});
+    }
+});
+
+const newSubject = z.object({
+    departmentId: z.coerce.number().int().positive(),
+    code: z.string().trim().min(3).max(50),
+    name: z.string().trim().min(3).max(255),
+    description: z.string().trim().max(255).optional(),
+});
+
+router.post("/", requireAuth("admin"), async (req, resp) => {
+    const body = newSubject.safeParse(req.body);
+    if (!body.success) return badRequest(resp, body.error);
+
+    const [department] = await db.select({ id: departments.id }).from(departments)
+        .where(eq(departments.id, body.data.departmentId));
+    if (!department) return void resp.status(400).json({ error: "That department does not exist" });
+
+    try {
+        const [created] = await db.insert(subjects)
+            .values({ ...body.data, description: body.data.description ?? null })
+            .returning();
+        resp.status(201).json({ data: created });
+    } catch (error) {
+        if (isUniqueViolation(error)) return void resp.status(409).json({ error: "That subject code already exists" });
+        throw error;
     }
 });
 
