@@ -2,7 +2,7 @@
 
 The API of a classroom management system: departments, subjects, classes and enrollments, with role-based access. The frontend is [classroom-frontend](https://github.com/Jhazeel-mmh/classroom-frontend).
 
-It started as a follow-along of a [JavaScript Mastery](https://jsmastery.com) tutorial.
+![A teacher's view of a class: details, schedule, invite code and students](https://raw.githubusercontent.com/Jhazeel-mmh/classroom-frontend/main/docs/class-teacher.png)
 
 ## Stack
 
@@ -49,22 +49,26 @@ departments ──< subjects ──< classes >── user (teacher)
 
 Plus Better Auth's `session`, `account` and `verification` tables.
 
-## Getting started
+## Run it locally
+
+You need Node.js 22 (22.21 or later) or 24 (24.5 or later), [pnpm](https://pnpm.io/installation) and a PostgreSQL database on [Neon](https://neon.tech).
 
 ```bash
 git clone https://github.com/Jhazeel-mmh/classroom-backend.git
 cd classroom-backend
 pnpm install
-cp .env.example .env          # fill in the values, see below
+cp .env.example .env          # set DATABASE_URL and BETTER_AUTH_SECRET
 pnpm db:migrate               # create the tables
 pnpm dev                      # http://localhost:8000
 ```
 
+To use it with the interface and create your first admin, follow the [full local guide](https://github.com/Jhazeel-mmh/classroom-frontend#run-it-locally) in the frontend repo.
+
 | Variable | What it is |
 | --- | --- |
-| `DATABASE_URL` | Neon connection string |
+| `DATABASE_URL` | Connection string from your Neon dashboard |
 | `FRONTEND_URL` | Where the frontend runs, for CORS and cookies |
-| `BETTER_AUTH_SECRET` | `openssl rand -base64 32` |
+| `BETTER_AUTH_SECRET` | Output of `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Where this API runs |
 | `ARCJET_KEY` | Optional. Without it the protection is off |
 | `ARCJET_MODE` | `DRY_RUN` only logs, handy with Bruno or curl. Remove it in production |
